@@ -1,36 +1,44 @@
 {
     "BTC/USDT": {
-        "balance": 10000.0,
-        "position": 0.0,
+        "balance": 0,
+        "position": 0.18687427981383656,
         "peak_equity": 10000.0,
-        "trade_logs": []
+        "entry_price": 0.0,
+        "highest_price": 0.0,
+        "trade_logs": [
+            "15:25:23 - \u4e70\u5165 - \u4ef7\u683c: $53458.40"
+        ]
     },
     "ETH/USDT": {
         "balance": 10000.0,
         "position": 0.0,
         "peak_equity": 10000.0,
+        "entry_price": 0.0,
+        "highest_price": 0.0,
         "trade_logs": []
     },
     "SOL/USDT": {
-        "balance": 0,
-        "position": 150.49713769207594,
+        "balance": 10000.0,
+        "position": 0.0,
         "peak_equity": 10000.0,
-        "trade_logs": [
-            "14:19:24 - \u4e70\u5165 - \u4ef7\u683c: $66.38"
-        ]
+        "entry_price": 0.0,
+        "highest_price": 0.0,
+        "trade_logs": []
     },
     "BNB/USDT": {
         "balance": 10000.0,
         "position": 0.0,
         "peak_equity": 10000.0,
+        "entry_price": 0.0,
+        "highest_price": 0.0,
         "trade_logs": []
     },
     "XRP/USDT": {
-        "balance": 0,
-        "position": 11231.028667790893,
+        "balance": 10000.0,
+        "position": 0.0,
         "peak_equity": 10000.0,
-        "trade_logs": [
-            "14:40:17 - \u4e70\u5165 - \u4ef7\u683c: $0.89"
-        ]
+        "entry_price": 0.0,
+        "highest_price": 0.0,
+        "trade_logs": []
     }
 }

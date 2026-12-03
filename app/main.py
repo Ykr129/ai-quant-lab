@@ -14,54 +14,75 @@ DATA_FILE = f"data/raw/{filename}"
 if os.path.exists(DATA_FILE):
     df = pd.read_parquet(DATA_FILE)
     
-    # 计算 EMA 20
+    # 1. 计算 EMA 20
     df['ema_20'] = df['close'].ewm(span=20, adjust=False).mean()
     
-    # 计算 RSI 14
+    # 2. 计算 RSI 14
     delta = df['close'].diff()
     gain = (delta.where(delta > 0, 0)).rolling(window=14).mean()
     loss = (-delta.where(delta < 0, 0)).rolling(window=14).mean()
     rs = gain / loss
     df['rsi_14'] = 100 - (100 / (1 + rs))
 
+    # 3. 计算 MACD (12, 26, 9)
+    exp1 = df['close'].ewm(span=12, adjust=False).mean()
+    exp2 = df['close'].ewm(span=26, adjust=False).mean()
+    df['macd_dif'] = exp1 - exp2
+    df['macd_dea'] = df['macd_dif'].ewm(span=9, adjust=False).mean()
+    df['macd_hist'] = 2 * (df['macd_dif'] - df['macd_dea'])
+
     col1, col2 = st.columns(2)
     col1.metric(label=f"{symbol} 最新收盘价", value=f"${df['close'].iloc[-1]:,.2f}")
     col2.metric(label="最新数据时间 (UTC)", value=str(df['timestamp'].iloc[-1]))
 
-    # 创建上下两个图表 (上面K线，下面RSI)
-    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.03, row_heights=[0.7, 0.3])
+    # 创建上中下三个图表
+    fig = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.03, row_heights=[0.5, 0.25, 0.25])
 
-    # 1. 上面画 K 线
+    # 第 1 层：K线 和 EMA
     fig.add_trace(go.Candlestick(
         x=df['timestamp'], open=df['open'], high=df['high'],
         low=df['low'], close=df['close'],
-        increasing_line_color='red', decreasing_line_color='green',
-        name='K线'
+        increasing_line_color='red', decreasing_line_color='green', name='K线'
     ), row=1, col=1)
 
-    # 2. 上面画 EMA 20
     fig.add_trace(go.Scatter(
         x=df['timestamp'], y=df['ema_20'], mode='lines', name='EMA 20',
         line=dict(color='orange', width=2)
     ), row=1, col=1)
 
-    # 3. 下面画 RSI 14
+    # 第 2 层：RSI
     fig.add_trace(go.Scatter(
         x=df['timestamp'], y=df['rsi_14'], mode='lines', name='RSI 14',
         line=dict(color='purple', width=2)
     ), row=2, col=1)
-
-    # 4. 画超买(70)和超卖(30)的警戒线
     fig.add_hline(y=70, line_dash="dash", line_color="red", row=2, col=1)
     fig.add_hline(y=30, line_dash="dash", line_color="green", row=2, col=1)
 
+    # 第 3 层：MACD 柱状图 和 快慢线
+    colors = ['red' if val > 0 else 'green' for val in df['macd_hist']]
+    fig.add_trace(go.Bar(
+        x=df['timestamp'], y=df['macd_hist'], name='MACD 柱',
+        marker_color=colors
+    ), row=3, col=1)
+
+    fig.add_trace(go.Scatter(
+        x=df['timestamp'], y=df['macd_dif'], mode='lines', name='DIF',
+        line=dict(color='blue', width=1)
+    ), row=3, col=1)
+
+    fig.add_trace(go.Scatter(
+        x=df['timestamp'], y=df['macd_dea'], mode='lines', name='DEA',
+        line=dict(color='orange', width=1)
+    ), row=3, col=1)
+
     fig.update_layout(
         xaxis_rangeslider_visible=False,
-        height=600,
+        height=800, # 整体高度加高，容纳三层
         margin=dict(l=10, r=10, t=10, b=10)
     )
-    # 隐藏上方图表的 X 轴时间，保持干净
+    # 隐藏前两层的 X 轴时间
     fig.update_xaxes(showticklabels=False, row=1, col=1)
+    fig.update_xaxes(showticklabels=False, row=2, col=1)
 
     st.plotly_chart(fig, use_container_width=True)
 else:

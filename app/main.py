@@ -1,112 +1,61 @@
 import streamlit as st
 import pandas as pd
 import ccxt
+import json
 from datetime import datetime
 
-st.set_page_config(page_title="AI Quant Lab - 智能研判", page_icon="🤖", layout="wide")
-st.title("🤖 AI Quant Lab - 智能模拟与研判")
+st.set_page_config(page_title="AI Quant Lab - 实盘监控", page_icon="🖥️", layout="wide")
+st.title("🖥️ AI Quant Lab - 机器人实盘监控")
 
-# 1. 初始化状态
-if "balance" not in st.session_state:
-    st.session_state.balance = 10000.0
-if "position" not in st.session_state:
-    st.session_state.position = 0.0
-if "trade_logs" not in st.session_state:
-    st.session_state.trade_logs = []
-if "peak_equity" not in st.session_state:
-    st.session_state.peak_equity = 10000.0 
-
-# 2. 获取实时数据
-@st.cache_data(ttl=30)
-def get_latest_data():
-    exchange = ccxt.okx()
-    ohlcv = exchange.fetch_ohlcv('BTC/USDT', timeframe='5m', limit=100)
-    df = pd.DataFrame(ohlcv, columns=['timestamp', 'open', 'high', 'low', 'close', 'volume'])
-    df['timestamp'] = pd.to_datetime(df['timestamp'], unit='ms')
-    return df
-
+# 1. 读取后台机器人的账本
 try:
-    df = get_latest_data()
-    current_price = df['close'].iloc[-1]
-    current_time = df['timestamp'].iloc[-1]
+    with open("account.json", "r") as f:
+        account = json.load(f)
 except Exception as e:
-    st.error(f"获取行情失败：{e}")
+    st.error(f"读取账本失败，请确保 account.json 存在！错误：{e}")
     st.stop()
 
-# 3. 计算指标和信号
-df['ema_20'] = df['close'].ewm(span=20, adjust=False).mean()
-df['ema_50'] = df['close'].ewm(span=50, adjust=False).mean()
+# 2. 获取实时价格计算当前估值
+@st.cache_data(ttl=30)
+def get_latest_price():
+    exchange = ccxt.okx()
+    ticker = exchange.fetch_ticker('BTC/USDT')
+    return ticker['last']
 
-last_kline = df.iloc[-2] 
-prev_kline = df.iloc[-3]
+try:
+    current_price = get_latest_price()
+except Exception as e:
+    st.warning(f"行情获取失败，使用账本中最后一次记录：{e}")
+    current_price = 0
 
-signal = 0
-if prev_kline['ema_20'] <= prev_kline['ema_50'] and last_kline['ema_20'] > last_kline['ema_50']:
-    signal = 1
-elif prev_kline['ema_20'] >= prev_kline['ema_50'] and last_kline['ema_20'] < last_kline['ema_50']:
-    signal = -1
+# 3. 解析账本数据
+balance = account.get("balance", 10000.0)
+position = account.get("position", 0.0)
+peak_equity = account.get("peak_equity", 10000.0)
+trade_logs = account.get("trade_logs", [])
 
-total_equity = st.session_state.balance + (st.session_state.position * current_price)
-if total_equity > st.session_state.peak_equity:
-    st.session_state.peak_equity = total_equity
-current_drawdown = (st.session_state.peak_equity - total_equity) / st.session_state.peak_equity * 100
+total_equity = balance + (position * current_price) if current_price > 0 else balance
+current_drawdown = (peak_equity - total_equity) / peak_equity * 100 if peak_equity > 0 else 0
 
-# 4. 风控
-kill_switch = st.toggle("🚨 开启紧急熔断 (强制停止策略)", value=False)
-if kill_switch or current_drawdown >= 5.0:
-    risk_blocked = True
-else:
-    risk_blocked = False
+# 4. 展示账户面板
+st.info("💡 提示：此网页的数据由后台 `bot.py` 机器人实时更新。只要机器人不停，账本就会自动变化。")
 
-# 5. 执行交易
-action_taken = "无 (等待信号)"
-fee_rate = 0.001
-if not risk_blocked:
-    if signal == 1 and st.session_state.balance > 0:
-        st.session_state.position = (st.session_state.balance * (1 - fee_rate)) / current_price
-        st.session_state.balance = 0
-        action_taken = "🟢 自动买入"
-        st.session_state.trade_logs.append(f"{datetime.now().strftime('%H:%M:%S')} - 买入 - 价格: ${current_price:.2f}")
-    elif signal == -1 and st.session_state.position > 0:
-        st.session_state.balance = st.session_state.position * current_price * (1 - fee_rate)
-        st.session_state.position = 0
-        action_taken = "🔴 自动卖出"
-        st.session_state.trade_logs.append(f"{datetime.now().strftime('%H:%M:%S')} - 卖出 - 价格: ${current_price:.2f}")
-
-# ================= 新增：AI 自动研判报告 =================
-st.divider()
-st.subheader("📝 AI 策略研判报告")
-
-# 根据数据生成智能文本
-report_text = ""
-if st.session_state.position > 0:
-    trend = "多头排列 (EMA20 > EMA50)" if last_kline['ema_20'] > last_kline['ema_50'] else "趋势转弱"
-    report_text += f"1. **持仓状态**：当前系统持有 {st.session_state.position:.4f} BTC，处于{trend}状态。\n"
-else:
-    report_text += "1. **持仓状态**：当前空仓（全部为 USDT），系统在耐心等待下一次金叉信号。\n"
-
-if current_drawdown > 3:
-    report_text += f"2. **风险提示**：当前回撤达到 {current_drawdown:.2f}%，请注意风险，若触及 5% 将触发风控停止开仓。\n"
-else:
-    report_text += f"2. **风险提示**：账户状态健康，当前回撤仅 {current_drawdown:.2f}%，风控处于安全状态。\n"
-
-if last_kline['ema_20'] > last_kline['ema_50']:
-    report_text += "3. **行情研判**：短期均线在长期均线之上，市场目前由多头主导。\n"
-else:
-    report_text += "3. **行情研判**：短期均线在长期均线之下，市场目前偏弱，需警惕下行风险。\n"
-
-st.info(report_text)
-# =========================================================
-
-# 6. 展示面板
-st.divider()
-st.subheader("📊 我的虚拟账户")
 col1, col2, col3, col4 = st.columns(4)
-col1.metric("可用资金", f"${st.session_state.balance:,.2f}")
-col2.metric("持仓数量", f"{st.session_state.position:.4f}")
-col3.metric("总资产", f"${total_equity:,.2f}")
+col1.metric("可用资金 (USDT)", f"${balance:,.2f}")
+col2.metric("持仓数量 (BTC)", f"{position:.4f}")
+col3.metric("总资产估值", f"${total_equity:,.2f}")
 col4.metric("当前回撤", f"{current_drawdown:.2f}%")
 
-if st.button("🔄 刷新行情并重新判断"):
+# 5. 展示机器人的交易记录
+st.divider()
+st.subheader("📜 机器人交易历史记录")
+if trade_logs:
+    for log in reversed(trade_logs):
+        st.write(log)
+else:
+    st.write("机器人暂无交易记录，正在耐心等待信号...")
+
+# 6. 手动刷新按钮
+if st.button("🔄 刷新获取机器人最新状态"):
     st.cache_data.clear()
     st.rerun()

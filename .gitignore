@@ -1,0 +1,24 @@
+# 数据文件
+data/raw/
+data/processed/
+data/experiments/
+*.parquet
+*.csv
+*.db
+*.sqlite
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+
+# Streamlit
+.streamlit/
+
+# 系统文件
+.DS_Store
+.idea/
+.vscode/

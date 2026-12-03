@@ -1,6 +1,8 @@
 {
-    "balance": 10000.0,
-    "position": 0.0,
+    "balance": 9000.0,
+    "position": 0.0192,
     "peak_equity": 10000.0,
-    "trade_logs": []
+    "trade_logs": [
+        "21:58:00 - 机器人自动买入 - 价格: $52000.00 (测试记录)"
+    ]
 }

@@ -14,7 +14,7 @@ DATA_FILE = f"data/raw/{filename}"
 if os.path.exists(DATA_FILE):
     df = pd.read_parquet(DATA_FILE)
     
-    # 1. 计算指标
+    # 计算指标
     df['ema_20'] = df['close'].ewm(span=20, adjust=False).mean()
     df['ema_50'] = df['close'].ewm(span=50, adjust=False).mean()
     
@@ -30,28 +30,32 @@ if os.path.exists(DATA_FILE):
     df['macd_dea'] = df['macd_dif'].ewm(span=9, adjust=False).mean()
     df['macd_hist'] = 2 * (df['macd_dif'] - df['macd_dea'])
 
-    # 2. 生成信号
+    # 生成信号
     df['signal'] = 0
     df.loc[(df['ema_20'] > df['ema_50']) & (df['ema_20'].shift(1) <= df['ema_50'].shift(1)) & (df['rsi_14'] < 70), 'signal'] = 1
     df.loc[(df['ema_20'] < df['ema_50']) & (df['ema_20'].shift(1) >= df['ema_50'].shift(1)) & (df['rsi_14'] > 30), 'signal'] = -1
 
-    # 3. 【新增】极简回测引擎计算
-    initial_capital = 10000.0 # 初始资金 10000 USDT
+    # 回测引擎计算（包含资金曲线记录）
+    initial_capital = 10000.0
     balance = initial_capital
     position = 0.0
-    fee_rate = 0.001 # 千分之一手续费
+    fee_rate = 0.001
+    equity_curve = [] 
 
     for index, row in df.iterrows():
-        # 出现买入信号且空仓
         if row['signal'] == 1 and position == 0:
             position = (balance * (1 - fee_rate)) / row['close']
             balance = 0
-        # 出现卖出信号且持仓
         elif row['signal'] == -1 and position > 0:
             balance = position * row['close'] * (1 - fee_rate)
             position = 0
+            
+        # 计算当前总资产并记录
+        current_equity = balance + (position * row['close'])
+        equity_curve.append(current_equity)
 
-    # 如果最后还持仓，按最后一根K线价格平仓计算总资产
+    df['equity'] = equity_curve 
+
     if position > 0:
         final_equity = position * df['close'].iloc[-1]
     else:
@@ -61,17 +65,17 @@ if os.path.exists(DATA_FILE):
     buy_signals = df[df['signal'] == 1]
     sell_signals = df[df['signal'] == -1]
 
-    # 4. 顶部数据展示区
+    # 顶部数据展示区
     st.subheader("📊 回测结果 (初始资金 $10,000)")
     col1, col2, col3 = st.columns(3)
     col1.metric(label="最终总资产", value=f"${final_equity:,.2f}", delta=f"{total_return:.2f}%")
     col2.metric(label="买入次数", value=len(buy_signals))
     col3.metric(label="卖出次数", value=len(sell_signals))
     
-    st.divider() # 分割线
+    st.divider()
 
-    # 5. 画图
-    fig = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.03, row_heights=[0.5, 0.25, 0.25])
+    # 画图
+    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.03, row_heights=[0.7, 0.3])
 
     fig.add_trace(go.Candlestick(x=df['timestamp'], open=df['open'], high=df['high'], low=df['low'], close=df['close'], increasing_line_color='red', decreasing_line_color='green', name='K线'), row=1, col=1)
     fig.add_trace(go.Scatter(x=df['timestamp'], y=df['ema_20'], mode='lines', name='EMA 20', line=dict(color='orange', width=1)), row=1, col=1)
@@ -80,18 +84,11 @@ if os.path.exists(DATA_FILE):
     fig.add_trace(go.Scatter(x=buy_signals['timestamp'], y=buy_signals['low'] * 0.998, mode='markers', name='买入', marker=dict(symbol='triangle-up', color='lime', size=12, line=dict(color='black', width=1))), row=1, col=1)
     fig.add_trace(go.Scatter(x=sell_signals['timestamp'], y=sell_signals['high'] * 1.002, mode='markers', name='卖出', marker=dict(symbol='triangle-down', color='red', size=12, line=dict(color='black', width=1))), row=1, col=1)
 
-    fig.add_trace(go.Scatter(x=df['timestamp'], y=df['rsi_14'], mode='lines', name='RSI 14', line=dict(color='purple', width=1)), row=2, col=1)
-    fig.add_hline(y=70, line_dash="dash", line_color="red", row=2, col=1)
-    fig.add_hline(y=30, line_dash="dash", line_color="green", row=2, col=1)
+    # 下面画资金曲线
+    fig.add_trace(go.Scatter(x=df['timestamp'], y=df['equity'], mode='lines', name='总资产', line=dict(color='cyan', width=2)), row=2, col=1)
 
-    colors = ['red' if val > 0 else 'green' for val in df['macd_hist']]
-    fig.add_trace(go.Bar(x=df['timestamp'], y=df['macd_hist'], name='MACD 柱', marker_color=colors), row=3, col=1)
-    fig.add_trace(go.Scatter(x=df['timestamp'], y=df['macd_dif'], mode='lines', name='DIF', line=dict(color='blue', width=1)), row=3, col=1)
-    fig.add_trace(go.Scatter(x=df['timestamp'], y=df['macd_dea'], mode='lines', name='DEA', line=dict(color='orange', width=1)), row=3, col=1)
-
-    fig.update_layout(xaxis_rangeslider_visible=False, height=800, margin=dict(l=10, r=10, t=10, b=10))
+    fig.update_layout(xaxis_rangeslider_visible=False, height=700, margin=dict(l=10, r=10, t=10, b=10))
     fig.update_xaxes(showticklabels=False, row=1, col=1)
-    fig.update_xaxes(showticklabels=False, row=2, col=1)
 
     st.plotly_chart(fig, use_container_width=True)
 else:

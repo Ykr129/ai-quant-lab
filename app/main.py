@@ -1,95 +1,92 @@
 import streamlit as st
 import pandas as pd
-import plotly.graph_objects as go
-from plotly.subplots import make_subplots
-import os
+import ccxt
+from datetime import datetime
 
-st.set_page_config(page_title="AI Quant Lab", page_icon="📈", layout="wide")
-st.title("📈 AI Quant Lab - 简单回测面板")
+st.set_page_config(page_title="AI Quant Lab - 模拟交易", page_icon="💼", layout="wide")
+st.title("💼 AI Quant Lab - 自动模拟交易")
 
-symbol = st.selectbox("选择币种", ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT", "XRP/USDT"])
-filename = f"{symbol.replace('/', '_')}_5m.parquet"
-DATA_FILE = f"data/raw/{filename}"
+# 1. 初始化虚拟账户（持久化记忆）
+if "balance" not in st.session_state:
+    st.session_state.balance = 10000.0
+if "position" not in st.session_state:
+    st.session_state.position = 0.0
+if "trade_logs" not in st.session_state:
+    st.session_state.trade_logs = [] # 记录交易历史
 
-if os.path.exists(DATA_FILE):
-    df = pd.read_parquet(DATA_FILE)
+# 2. 获取 OKX 最近 100 根 5m K线数据
+@st.cache_data(ttl=30) # 缓存 30 秒
+def get_latest_data():
+    exchange = ccxt.okx()
+    ohlcv = exchange.fetch_ohlcv('BTC/USDT', timeframe='5m', limit=100)
+    df = pd.DataFrame(ohlcv, columns=['timestamp', 'open', 'high', 'low', 'close', 'volume'])
+    df['timestamp'] = pd.to_datetime(df['timestamp'], unit='ms')
+    return df
+
+try:
+    df = get_latest_data()
+    current_price = df['close'].iloc[-1]
+    current_time = df['timestamp'].iloc[-1]
+except Exception as e:
+    st.error(f"获取行情失败：{e}")
+    st.stop()
+
+# 3. 计算策略指标 (EMA 20 和 EMA 50)
+df['ema_20'] = df['close'].ewm(span=20, adjust=False).mean()
+df['ema_50'] = df['close'].ewm(span=50, adjust=False).mean()
+
+# 4. 判断最新一根已完结 K 线的信号
+# 注意：我们为了演示，直接使用倒数第二根K线（因为最后一根可能还在走）
+last_finished_kline = df.iloc[-2] 
+prev_finished_kline = df.iloc[-3]
+
+signal = 0
+# 金叉：上一根 20在50下，这一根 20在50上
+if prev_finished_kline['ema_20'] <= prev_finished_kline['ema_50'] and last_finished_kline['ema_20'] > last_finished_kline['ema_50']:
+    signal = 1 
+# 死叉：上一根 20在50上，这一根 20在50下
+elif prev_finished_kline['ema_20'] >= prev_finished_kline['ema_50'] and last_finished_kline['ema_20'] < last_finished_kline['ema_50']:
+    signal = -1
+
+# 5. 自动执行交易
+fee_rate = 0.001
+action_taken = "无 (等待信号)"
+
+if signal == 1 and st.session_state.balance > 0:
+    # 全仓买入
+    st.session_state.position = (st.session_state.balance * (1 - fee_rate)) / current_price
+    st.session_state.balance = 0
+    action_taken = "🟢 自动买入 (金叉)"
+    st.session_state.trade_logs.append(f"{datetime.now().strftime('%H:%M:%S')} - 买入 - 价格: ${current_price:.2f}")
     
-    # 计算指标
-    df['ema_20'] = df['close'].ewm(span=20, adjust=False).mean()
-    df['ema_50'] = df['close'].ewm(span=50, adjust=False).mean()
-    
-    delta = df['close'].diff()
-    gain = (delta.where(delta > 0, 0)).rolling(window=14).mean()
-    loss = (-delta.where(delta < 0, 0)).rolling(window=14).mean()
-    rs = gain / loss
-    df['rsi_14'] = 100 - (100 / (1 + rs))
+elif signal == -1 and st.session_state.position > 0:
+    # 全仓卖出
+    st.session_state.balance = st.session_state.position * current_price * (1 - fee_rate)
+    st.session_state.position = 0
+    action_taken = "🔴 自动卖出 (死叉)"
+    st.session_state.trade_logs.append(f"{datetime.now().strftime('%H:%M:%S')} - 卖出 - 价格: ${current_price:.2f}")
 
-    exp1 = df['close'].ewm(span=12, adjust=False).mean()
-    exp2 = df['close'].ewm(span=26, adjust=False).mean()
-    df['macd_dif'] = exp1 - exp2
-    df['macd_dea'] = df['macd_dif'].ewm(span=9, adjust=False).mean()
-    df['macd_hist'] = 2 * (df['macd_dif'] - df['macd_dea'])
+# 6. 展示账户
+total_equity = st.session_state.balance + (st.session_state.position * current_price)
 
-    # 生成信号
-    df['signal'] = 0
-    df.loc[(df['ema_20'] > df['ema_50']) & (df['ema_20'].shift(1) <= df['ema_50'].shift(1)) & (df['rsi_14'] < 70), 'signal'] = 1
-    df.loc[(df['ema_20'] < df['ema_50']) & (df['ema_20'].shift(1) >= df['ema_50'].shift(1)) & (df['rsi_14'] > 30), 'signal'] = -1
+st.write(f"最新 K 线时间 (UTC)：**{current_time}** | 价格：**${current_price:,.2f}**")
+st.write(f"策略状态：{action_taken}")
 
-    # 回测引擎计算（包含资金曲线记录）
-    initial_capital = 10000.0
-    balance = initial_capital
-    position = 0.0
-    fee_rate = 0.001
-    equity_curve = [] 
+st.subheader("📊 我的虚拟账户")
+col1, col2, col3 = st.columns(3)
+col1.metric("可用资金 (USDT)", f"${st.session_state.balance:,.2f}")
+col2.metric("持仓数量 (BTC)", f"{st.session_state.position:.4f}")
+col3.metric("总资产估值", f"${total_equity:,.2f}")
 
-    for index, row in df.iterrows():
-        if row['signal'] == 1 and position == 0:
-            position = (balance * (1 - fee_rate)) / row['close']
-            balance = 0
-        elif row['signal'] == -1 and position > 0:
-            balance = position * row['close'] * (1 - fee_rate)
-            position = 0
-            
-        # 计算当前总资产并记录
-        current_equity = balance + (position * row['close'])
-        equity_curve.append(current_equity)
-
-    df['equity'] = equity_curve 
-
-    if position > 0:
-        final_equity = position * df['close'].iloc[-1]
-    else:
-        final_equity = balance
-
-    total_return = (final_equity - initial_capital) / initial_capital * 100
-    buy_signals = df[df['signal'] == 1]
-    sell_signals = df[df['signal'] == -1]
-
-    # 顶部数据展示区
-    st.subheader("📊 回测结果 (初始资金 $10,000)")
-    col1, col2, col3 = st.columns(3)
-    col1.metric(label="最终总资产", value=f"${final_equity:,.2f}", delta=f"{total_return:.2f}%")
-    col2.metric(label="买入次数", value=len(buy_signals))
-    col3.metric(label="卖出次数", value=len(sell_signals))
-    
-    st.divider()
-
-    # 画图
-    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.03, row_heights=[0.7, 0.3])
-
-    fig.add_trace(go.Candlestick(x=df['timestamp'], open=df['open'], high=df['high'], low=df['low'], close=df['close'], increasing_line_color='red', decreasing_line_color='green', name='K线'), row=1, col=1)
-    fig.add_trace(go.Scatter(x=df['timestamp'], y=df['ema_20'], mode='lines', name='EMA 20', line=dict(color='orange', width=1)), row=1, col=1)
-    fig.add_trace(go.Scatter(x=df['timestamp'], y=df['ema_50'], mode='lines', name='EMA 50', line=dict(color='blue', width=1)), row=1, col=1)
-
-    fig.add_trace(go.Scatter(x=buy_signals['timestamp'], y=buy_signals['low'] * 0.998, mode='markers', name='买入', marker=dict(symbol='triangle-up', color='lime', size=12, line=dict(color='black', width=1))), row=1, col=1)
-    fig.add_trace(go.Scatter(x=sell_signals['timestamp'], y=sell_signals['high'] * 1.002, mode='markers', name='卖出', marker=dict(symbol='triangle-down', color='red', size=12, line=dict(color='black', width=1))), row=1, col=1)
-
-    # 下面画资金曲线
-    fig.add_trace(go.Scatter(x=df['timestamp'], y=df['equity'], mode='lines', name='总资产', line=dict(color='cyan', width=2)), row=2, col=1)
-
-    fig.update_layout(xaxis_rangeslider_visible=False, height=700, margin=dict(l=10, r=10, t=10, b=10))
-    fig.update_xaxes(showticklabels=False, row=1, col=1)
-
-    st.plotly_chart(fig, use_container_width=True)
+# 7. 展示交易记录
+st.divider()
+st.subheader("📜 交易历史记录")
+if st.session_state.trade_logs:
+    for log in reversed(st.session_state.trade_logs):
+        st.write(log)
 else:
-    st.error("找不到数据文件，请先运行抓取脚本。")
+    st.write("暂无交易记录。系统会在发生金叉或死叉时自动交易。")
+    
+if st.button("🔄 刷新行情并重新判断"):
+    st.cache_data.clear()
+    st.rerun()

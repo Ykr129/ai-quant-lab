@@ -1,12 +1,13 @@
 {
     "BTC/USDT": {
-        "balance": 0,
-        "position": 0.18687427981383656,
+        "balance": 9588.806541703456,
+        "position": 0.0,
         "peak_equity": 10000.0,
         "entry_price": 0.0,
         "highest_price": 0.0,
         "trade_logs": [
-            "15:25:23 - \u4e70\u5165 - \u4ef7\u683c: $53458.40"
+            "15:25:23 - \u4e70\u5165 - \u4ef7\u683c: $53458.40",
+            "14:44:51 - \u5356\u51fa(\ud83d\udcb0 ATR\u52a8\u6001\u6b62\u76c8 (\u6700\u9ad8\u70b9\u56de\u64a4-1.5ATR)) - \u4ef7\u683c: $51362.90"
         ]
     },
     "ETH/USDT": {
@@ -34,11 +35,14 @@
         "trade_logs": []
     },
     "XRP/USDT": {
-        "balance": 10000.0,
+        "balance": 9962.371508296943,
         "position": 0.0,
         "peak_equity": 10000.0,
         "entry_price": 0.0,
         "highest_price": 0.0,
-        "trade_logs": []
+        "trade_logs": [
+            "13:01:34 - \u4e70\u5165(\u884c\u60c5\u5e73\u7a33\uff0c\u5fae\u8c03\u52a0\u4ed3\u4e70\u5165) - \u4ef7\u683c: $0.82",
+            "14:45:22 - \u5356\u51fa(\ud83d\udea8 ATR\u52a8\u6001\u6b62\u635f (\u8dcc\u7834\u6210\u672c-2ATR)) - \u4ef7\u683c: $0.81"
+        ]
     }
 }

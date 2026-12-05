@@ -1,3 +1,17 @@
+
+# ==========================================
+# AI Quant Lab - Git Ignore
+# ==========================================
+
+# 账户信息与API密钥
+account.json
+secrets/
+*.key
+*.pem
+.env
+.env.*
+!.env.example
+
 # 数据文件
 data/raw/
 data/processed/
@@ -6,19 +20,48 @@ data/experiments/
 *.csv
 *.db
 *.sqlite
+*.sqlite3
 
-# Python
+# 数据库临时文件
+*.db-journal
+*.sqlite-journal
+
+# Python缓存
 __pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
 venv/
-.env
+env/
+ENV/
+
+# Python构建文件
+build/
+dist/
+.eggs/
+
+# 日志文件
+logs/
+*.log
 
 # Streamlit
 .streamlit/
 
+# Jupyter
+.ipynb_checkpoints/
+
 # 系统文件
 .DS_Store
+Thumbs.db
 .idea/
 .vscode/
+
+# 测试缓存
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# 临时文件
+*.tmp
+*.bak
+*.swp

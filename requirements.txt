@@ -1,6 +1,26 @@
+
+# 数据分析
 pandas
 numpy
+
+# 数据可视化
 plotly
 streamlit
+
+# 交易所数据接口
 ccxt
+
+# 高性能数据存储
 pyarrow
+
+# 数据库
+SQLAlchemy
+
+# 技术指标计算
+pandas-ta
+
+# 环境变量管理
+python-dotenv
+
+# HTTP请求
+requests
